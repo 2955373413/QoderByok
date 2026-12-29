@@ -23,7 +23,7 @@ magpie plugin add ./tokenrhythm
 magpie plugin add opencode-tokenrhythm-auth
 
 # 推到 GitHub 并打 magpie-plugin topic 后
-magpie plugin add github:2955373413/tokenrhythm
+magpie plugin add github:2955373413/QoderByok
 ```
 
 在 Magpie 应用里：打开 **插件 → 添加插件**，填入文件夹路径或包名，然后在这个供应商那一行登录。

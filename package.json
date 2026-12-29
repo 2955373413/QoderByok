@@ -26,11 +26,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/2955373413/tokenrhythm.git"
+    "url": "git+https://github.com/2955373413/QoderByok.git"
   },
-  "homepage": "https://github.com/2955373413/tokenrhythm#readme",
+  "homepage": "https://github.com/2955373413/QoderByok#readme",
   "bugs": {
-    "url": "https://github.com/2955373413/tokenrhythm/issues"
+    "url": "https://github.com/2955373413/QoderByok/issues"
   },
   "engines": {
     "node": ">=18"
