@@ -1,0 +1,46 @@
+{
+  "name": "opencode-tokenrhythm-auth",
+  "version": "0.1.0",
+  "description": "OpenCode / Magpie provider plugin for TokenRhythm (基元律动): one API key for DeepSeek, GLM, Kimi, Qwen, MiniMax, Step and more, pay-as-you-go.",
+  "type": "module",
+  "main": "./index.mjs",
+  "files": [
+    "index.mjs",
+    "catalog.mjs",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "sync": "node scripts/sync-catalog.mjs",
+    "test": "node --test"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "magpie",
+    "magpie-plugin",
+    "tokenrhythm",
+    "tokenrhythm-studio",
+    "provider"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/2955373413/tokenrhythm.git"
+  },
+  "homepage": "https://github.com/2955373413/tokenrhythm#readme",
+  "bugs": {
+    "url": "https://github.com/2955373413/tokenrhythm/issues"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "magpie": {
+    "name": "TokenRhythm",
+    "summary": {
+      "zh": "接入基元律动（TokenRhythm）按量计费聚合 API：一把 API Key 调用 DeepSeek、GLM、Kimi、Qwen、MiniMax 等模型，按账号显示可用模型与余额。",
+      "en": "TokenRhythm (基元律动) pay-as-you-go API: one API key for DeepSeek, GLM, Kimi, Qwen, MiniMax and more, with per-account model list and balance."
+    },
+    "icon": "https://tokenrhythm.studio/figma/current/brand-logo.svg"
+  }
+}
