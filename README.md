@@ -1,8 +1,137 @@
-# opencode-tokenrhythm-auth
+# QoderByok / opencode-tokenrhythm-auth
 
-Magpie / OpenCode 供应商插件：接入基元律动（[TokenRhythm](https://tokenrhythm.studio)）的按量计费聚合 API。一把 API Key 就能在 Magpie 里使用 DeepSeek、GLM、Kimi、Qwen、MiniMax、Step、Seed、LongCat 等对话模型。
+- **QoderByok**：本地 BYOK 代理，让 **Qoder CN** 和 **Qoder 国际版** 用上基元律动（[TokenRhythm](https://tokenrhythm.studio)）的按量计费聚合 API，也适用于任意 OpenAI 兼容上游。
+- **Magpie / OpenCode 插件**：同一仓库里的供应商插件，把 TokenRhythm 接成 Magpie 供应商。
 
-## 功能
+TokenRhythm 一把 API Key 即可使用 DeepSeek、GLM、Kimi、Qwen、MiniMax、Step、Seed、LongCat 等对话模型，创建地址：<https://tokenrhythm.studio/account/keys>。
+
+---
+
+## 一、QoderByok：Qoder CN / Qoder 国际版代理方案
+
+Qoder CN 的自定义模型只能选固定服务商、不能改 Base URL；Qoder 国际版虽然支持自定义 OpenAI 兼容地址，也可以统一走本地代理来隐藏 Key、做模型映射。QoderByok 是一个本地 Node 服务，提供两种用法：
+
+| 模式 | 适用 | 做法 |
+| --- | --- | --- |
+| **中转（relay）** | Qoder 国际版、Qoder CLI、任意 OpenAI 兼容客户端 | 把 Base URL 指向 `http://127.0.0.1:8787/v1`，API Key 随便填占位值，代理替换成真正的 TokenRhythm Key 并改写模型名 |
+| **MITM 拦截** | Qoder CN（预置服务商不能改 Base URL） | 代理伪装成 Qoder CN 预置服务商的接口域名，解密请求后改写到 TokenRhythm。支持 HTTP 代理（CONNECT）或 hosts + 443 两种接法 |
+
+两种模式共用同一套规则：**替换鉴权头**、**改写请求体里的 `model`**、**SSE 流式原样透传**、状态码与错误正文原样返回；支持 `/chat/completions`（OpenAI）、`/messages`（Anthropic）、`/responses`、`/models`。
+
+### 快速开始
+
+```bash
+npm install                      # 只需要 node-forge
+npx qoderbyok init               # 生成 qoderbyok.config.json
+# 编辑 qoderbyok.config.json，填写 apiKey（或用环境变量 TOKENRHYTHM_API_KEY）
+npx qoderbyok start              # 启动中转，默认 http://127.0.0.1:8787
+```
+
+### Qoder 国际版（个人版）
+
+Qoder 国际版 0.1.8+ 个人版支持自定义 OpenAI 兼容服务商，直接指向本地中转：
+
+1. `npx qoderbyok start`
+2. Qoder：**设置 → 模型 → + 添加 → 自定义服务商 → Custom → OpenAI Compatible**
+3. 填写：
+   - **Base URL**：`http://127.0.0.1:8787/v1`（不要带 `/chat/completions`）
+   - **API Key**：任意占位值，例如 `sk-qoderbyok`
+   - **Model ID**：TokenRhythm 模型名，例如 `deepseek-v4.1-flash-1214`；填别的名字会按 `models` 映射表或 `defaultModel` 转换
+4. 点 **Validate and Add Model**，校验请求会经代理转发到 TokenRhythm。
+
+### Qoder CN（预置服务商）
+
+Qoder CN 只能选预置服务商（阿里云百炼、智谱、Kimi、MiniMax、DeepSeek 等）并填 API Key，Base URL 不可改，所以要让请求绕到本地代理。两种接法任选其一：
+
+#### 方式 A：HTTP 代理（推荐，不动 hosts）
+
+1. 信任本地 CA（首次需要，见下方「信任 CA」）
+2. `npx qoderbyok start`（中转端口 8787 同时充当 HTTP 代理）
+3. 在 Qoder 或系统里设置 HTTP 代理：`http://127.0.0.1:8787`
+   - 代理只对 `mitm.hosts` 里的域名做 TLS 解密转发，其他域名透明隧道透传，不影响 Qoder 登录和其他请求
+4. Qoder CN：**设置 → 模型 → + 添加**，选任意预置服务商（如 DeepSeek），API Key 随便填一个占位值（如 `sk-qoderbyok`）
+
+#### 方式 B：hosts + 443 拦截
+
+1. 运行 `npx qoderbyok hosts`，把输出的行加入系统 hosts 文件（Windows：`C:\Windows\System32\drivers\etc\hosts`）
+2. 信任本地 CA
+3. `npx qoderbyok start --mitm`（同时监听 `127.0.0.1:443`）
+4. Qoder CN 里选对应预置服务商，API Key 填占位值
+
+> 注意：hosts 会影响整台机器上访问这些域名的其他程序；不想影响其他程序时用方式 A，或选一个你平时不用的预置服务商。不用时删掉 hosts 里的行即可恢复。
+>
+> 默认拦截域名见 `qoderbyok.config.example.json` 的 `mitm.hosts`。如果 Qoder CN 实际请求的域名不在列表里，把它加进 `mitm.hosts` 后重新运行 `npx qoderbyok ca`（会自动重签服务器证书）。
+
+#### 信任 CA
+
+`npx qoderbyok ca` 会生成（或复用）本地 CA 并打印命令：
+
+```bash
+# Windows（推荐，当前用户信任）
+certutil -user -addstore Root "%USERPROFILE%\.qoderbyok\ca.pem"
+
+# macOS
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain ~/.qoderbyok/ca.pem
+
+# Linux
+sudo cp ~/.qoderbyok/ca.pem /usr/local/share/ca-certificates/qoderbyok-ca.crt && sudo update-ca-certificates
+```
+
+取消信任（Windows）：`certutil -user -delstore Root "QoderByok Local CA"`。CA 私钥在同目录的 `ca-key.pem`，不要外传。
+
+### 模型映射
+
+代理收到请求里的 `model` 后按这个顺序决定发给 TokenRhythm 的模型：
+
+1. `models` 别名表里有 → 用表里的值（例如 `"deepseek-chat": "glm-5.1"`）
+2. 本身就是 TokenRhythm 模型 ID（见 `catalog.mjs`）→ 保持不变
+3. 否则用 `defaultModel`（默认 `deepseek-v4.1-flash-1214`）
+4. `defaultModel` 为空 → 原样透传
+
+所以 Qoder 预置服务商里不管选什么模型名，都会落到你指定的 TokenRhythm 模型；想按名字细分时在 `models` 里加映射即可。`npx qoderbyok models` 可列出全部 TokenRhythm 对话模型。
+
+### 配置
+
+`qoderbyok.config.json`（查找顺序：`--config` 指定 > 当前目录 > `~/.qoderbyok/config.json`），模板见 `qoderbyok.config.example.json`：
+
+| 字段 | 说明 | 默认 |
+| --- | --- | --- |
+| `upstream` | 上游 Base URL（OpenAI 兼容） | `https://tokenrhythm.studio/v1` |
+| `apiKey` | 上游 API Key，可用环境变量 `TOKENRHYTHM_API_KEY` / `QODERBYOK_API_KEY` 覆盖 | 空 |
+| `host` / `port` | 本地中转监听地址 / 端口 | `127.0.0.1` / `8787` |
+| `defaultModel` | 未匹配到模型时使用的 TokenRhythm 模型 | `deepseek-v4.1-flash-1214` |
+| `models` | 模型别名表 `{ "请求名": "TokenRhythm 模型 ID" }` | `{}` |
+| `mitm.enabled` | 是否随 `start` 启动 443 拦截（等价 `start --mitm`） | `false` |
+| `mitm.port` | 443 拦截服务端口 | `443` |
+| `mitm.hosts` | 拦截（TLS 解密）的域名列表 | 见示例文件 |
+| `dataDir` | CA 与证书保存目录 | `~/.qoderbyok` |
+
+其他环境变量：`QODERBYOK_UPSTREAM`、`QODERBYOK_PORT`、`QODERBYOK_DEFAULT_MODEL`。
+
+### 命令
+
+```bash
+qoderbyok init [--force]       # 生成 qoderbyok.config.json
+qoderbyok start [--mitm]       # 启动中转（+ 443 拦截）；--port / --host / --config 可覆盖
+qoderbyok ca                   # 生成并打印 CA 路径与信任命令
+qoderbyok hosts                # 打印 hosts 需要添加的行
+qoderbyok models               # 列出 TokenRhythm 对话模型
+qoderbyok help
+```
+
+### 注意事项
+
+- 代理只影响发往 `mitm.hosts` 域名或 `http://127.0.0.1:8787` 的请求；Qoder 内置模型、QBot 等云端任务走 Qoder 自己的后端，代理管不到。
+- Qoder 界面里显示的仍是预置服务商的模型名，实际跑的是映射后的 TokenRhythm 模型，上下文/视觉/思考等能力标签以 Qoder 预设为准，尽量选能力接近的预置模型。
+- 修改客户端流量可能违反 Qoder 的用户协议，且 Qoder 更新后域名或协议可能变化；请自行评估风险。
+
+---
+
+## 二、Magpie / OpenCode 插件
+
+Magpie / OpenCode 供应商插件：接入基元律动（[TokenRhythm](https://tokenrhythm.studio)）的按量计费聚合 API。
+
+### 功能
 
 - **登录**：API Key（以 `sk_` 开头），在用户中心的 API Keys 页面创建：<https://tokenrhythm.studio/account/keys>。登录时插件会调用 `GET /v1/models` 校验 Key，填错会当场提示原因。
 - **模型列表按账号过滤**：每个账号登录后，插件用该账号的 Key 请求 `https://tokenrhythm.studio/v1/models`，只保留插件收录且这个 Key 可用的对话模型。拉取失败时回退到默认列表并在账号下方说明原因；Key 失效（HTTP 401）会把账号标记为需要重新登录。
@@ -11,18 +140,16 @@ Magpie / OpenCode 供应商插件：接入基元律动（[TokenRhythm](https://t
 - **卡片操作**（Magpie v0.1.5169+）：`充值` 打开 <https://tokenrhythm.studio/account/recharge>，`API Keys` 打开 <https://tokenrhythm.studio/account/keys>。
 - 不支持每日签到（TokenRhythm 没有签到活动）。
 
-## 安装
-
-Magpie：
+### 安装
 
 ```bash
-# 本地文件夹（本目录）
+# 本地文件夹（本仓库）
 magpie plugin add ./tokenrhythm
 
 # 发布到 npm 后
 magpie plugin add opencode-tokenrhythm-auth
 
-# 推到 GitHub 并打 magpie-plugin topic 后
+# GitHub（仓库打了 magpie-plugin topic 后）
 magpie plugin add github:2955373413/QoderByok
 ```
 
@@ -30,7 +157,7 @@ magpie plugin add github:2955373413/QoderByok
 
 OpenCode：本包是 OpenCode v1 形式的插件，也可以直接加入 OpenCode；`usage`、`action`、`provider.models` 等 Magpie 专属钩子会被 OpenCode 忽略。
 
-## 登录
+### 登录
 
 ```bash
 magpie plugin login tokenrhythm
@@ -45,7 +172,7 @@ magpie quota                       # 查看套餐、余额与卡片操作
 magpie provider test tokenrhythm   # 发一个很小的请求测试
 ```
 
-## 使用
+### 使用
 
 在 agent 里用 `tokenrhythm/<模型 ID>` 指代模型，例如：
 
@@ -63,14 +190,26 @@ node scripts/sync-catalog.mjs
 
 同步后重新加载插件（应用里把插件关掉再打开；终端命令每次都按当前内容加载）。
 
+### 登录信息保存在哪里
+
+由 Magpie 保存在它配置目录的 `plugin-auth.json`（`~/.config/magpie/plugin-auth.json`），插件本身不另存密钥。多个 API Key 可以登录多次，账号名显示为 `API key …` 加 Key 末四位。
+
+---
+
 ## 目录结构
 
 | 文件 | 作用 |
 | --- | --- |
-| `index.mjs` | 插件入口：`config`、`auth`（`authorize` / `loader` / `usage` / `action`）、`provider.models` |
-| `catalog.mjs` | 自动生成的对话模型目录 |
+| `index.mjs` | Magpie/OpenCode 插件入口：`config`、`auth`（`authorize` / `loader` / `usage` / `action`）、`provider.models` |
+| `catalog.mjs` | 自动生成的 TokenRhythm 对话模型目录（插件和代理共用） |
+| `bin/qoderbyok.mjs` | QoderByok 命令行入口 |
+| `proxy/config.mjs` | 配置加载（文件 + 环境变量） |
+| `proxy/rewrite.mjs` | 模型解析、请求/响应头改写 |
+| `proxy/relay.mjs` | 转发核心：HTTP 中转 + CONNECT 代理 + HTTPS MITM |
+| `proxy/certs.mjs` | 本地 CA 与服务器证书生成（node-forge） |
+| `qoderbyok.config.example.json` | 代理配置示例 |
 | `scripts/sync-catalog.mjs` | 从官网模型页重新生成 `catalog.mjs` |
-| `test/plugin.test.mjs` | 单元测试 |
+| `test/plugin.test.mjs`、`test/proxy.test.mjs` | 单元测试与代理集成测试 |
 
 ## 开发与测试
 
@@ -78,7 +217,7 @@ node scripts/sync-catalog.mjs
 node --test
 ```
 
-在沙箱里用 Magpie 验证（不会碰到你正在用的 Magpie）：
+在沙箱里用 Magpie 验证插件（不会碰到你正在用的 Magpie）：
 
 ```bash
 sb=$(mktemp -d)
@@ -90,15 +229,11 @@ m provider test tokenrhythm
 m quota
 ```
 
-## 登录信息保存在哪里
+## 发布
 
-由 Magpie 保存在它配置目录的 `plugin-auth.json`（`~/.config/magpie/plugin-auth.json`），插件本身不另存密钥。多个 API Key 可以登录多次，账号名显示为 `API key …` 加 Key 末四位。
-
-## 发布与上架
-
-1. 修改 `package.json` 的版本号后 `npm publish`。包名 `opencode-tokenrhythm-auth`，keywords 已包含 `opencode`、`opencode-plugin`、`magpie`、`magpie-plugin`，在 Magpie 的插件搜索里能搜到。
-2. 推到 GitHub，在仓库的 Topics 里加上 `magpie-plugin`，几分钟后会出现在 **插件 → 发现 → 非官方插件 · GitHub**（Magpie 不审阅第三方插件）。
-3. 仓库里不需要构建，`index.mjs`、`catalog.mjs` 提交进仓库即可被 Magpie 安装。
+1. 修改 `package.json` 的版本号后 `npm publish`。包名 `opencode-tokenrhythm-auth`，提供 `qoderbyok` 命令；keywords 已包含 `opencode`、`opencode-plugin`、`magpie`、`magpie-plugin`、`qoder`、`qoderbyok`。
+2. 推到 GitHub，在仓库的 Topics 里加上 `magpie-plugin`，几分钟后会出现在 Magpie 的 **插件 → 发现 → 非官方插件 · GitHub**（Magpie 不审阅第三方插件）。
+3. 仓库里不需要构建，`index.mjs`、`catalog.mjs`、`bin/`、`proxy/` 提交进仓库即可使用。
 
 ## 许可
 

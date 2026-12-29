@@ -1,18 +1,25 @@
 {
   "name": "opencode-tokenrhythm-auth",
   "version": "0.1.0",
-  "description": "OpenCode / Magpie provider plugin for TokenRhythm (基元律动): one API key for DeepSeek, GLM, Kimi, Qwen, MiniMax, Step and more, pay-as-you-go.",
+  "description": "TokenRhythm (基元律动) provider plugin for Magpie/OpenCode, plus QoderByok: a local BYOK proxy for Qoder CN and Qoder International.",
   "type": "module",
   "main": "./index.mjs",
+  "bin": {
+    "qoderbyok": "./bin/qoderbyok.mjs"
+  },
   "files": [
     "index.mjs",
     "catalog.mjs",
+    "bin",
+    "proxy",
+    "qoderbyok.config.example.json",
     "README.md",
     "LICENSE"
   ],
   "scripts": {
     "sync": "node scripts/sync-catalog.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "proxy": "node bin/qoderbyok.mjs"
   },
   "keywords": [
     "opencode",
@@ -21,6 +28,10 @@
     "magpie-plugin",
     "tokenrhythm",
     "tokenrhythm-studio",
+    "qoder",
+    "qoderbyok",
+    "byok",
+    "proxy",
     "provider"
   ],
   "license": "MIT",
@@ -34,6 +45,9 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "dependencies": {
+    "node-forge": "^1.6.0"
   },
   "magpie": {
     "name": "TokenRhythm",

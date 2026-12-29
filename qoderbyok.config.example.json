@@ -1,0 +1,22 @@
+{
+  "upstream": "https://tokenrhythm.studio/v1",
+  "apiKey": "",
+  "host": "127.0.0.1",
+  "port": 8787,
+  "defaultModel": "deepseek-v4.1-flash-1214",
+  "models": {},
+  "mitm": {
+    "enabled": false,
+    "port": 443,
+    "hosts": [
+      "api.deepseek.com",
+      "api.moonshot.cn",
+      "open.bigmodel.cn",
+      "api.minimaxi.com",
+      "api.minimax.chat",
+      "dashscope.aliyuncs.com",
+      "coding.dashscope.aliyuncs.com"
+    ]
+  },
+  "dataDir": "~/.qoderbyok"
+}
