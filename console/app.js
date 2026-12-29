@@ -45,7 +45,12 @@ function render() {
   if (!s) return
   $("#status-dot").classList.remove("off")
   $("#version").textContent = `v${s.version} · pid ${s.pid}`
-  $("#top-meta").textContent = `${s.relay.host}:${s.relay.port} · 已运行 ${formatUptime(s.startedAt)}`
+  const runState = $("#run-state")
+  runState.classList.remove("off")
+  runState.textContent = `服务运行中 · ${formatUptime(s.startedAt)}`
+  const caState = $("#ca-state")
+  caState.classList.toggle("ok", Boolean(s.caTrusted))
+  caState.textContent = s.caTrusted ? "CA：已信任（on 时自动安装）" : s.caExists ? "CA：未信任" : "CA：未生成"
   $("#c-upstream").textContent = s.upstream
   $("#c-key").textContent = s.apiKey.set ? s.apiKey.masked : "未设置"
   $("#c-key-state").textContent = s.apiKey.set ? "代理会用它替换 Qoder 里填的占位 Key" : "请先在下方配置里填写 API Key"
@@ -243,10 +248,43 @@ async function onCopyClick(event) {
   }, 1500)
 }
 
+async function onAction(type, confirmText) {
+  if (confirmText && !confirm(confirmText)) return
+  setSaveResult("执行中…")
+  const result = await api("/action", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type }),
+  })
+  if (!result.ok) {
+    setSaveResult(result.error || "操作失败")
+    return
+  }
+  if (type === "restart") {
+    setSaveResult(`${result.message}，页面即将自动重连`)
+    setTimeout(() => location.reload(), 1500)
+    return
+  }
+  const parts = []
+  for (const entry of result.restored || []) {
+    parts.push(entry.ok ? `${entry.id} 已恢复` : `${entry.id} 恢复失败：${entry.error}`)
+  }
+  if (result.missingBackup) parts.push("没有找到备份，Qoder 设置保持原样")
+  if (result.caRemoved) parts.push("本地 CA 已移除")
+  setSaveResult(parts.length ? `一键恢复完成：${parts.join("；")}` : "已停止服务")
+  setTimeout(() => location.reload(), 2000)
+}
+
 async function init() {
   $("#btn-add-alias").addEventListener("click", () => addAliasRow())
   $("#config-form").addEventListener("submit", onSave)
   $("#btn-test").addEventListener("click", onTest)
+  $("#btn-restart").addEventListener("click", () =>
+    onAction("restart", "重启 QoderByok 服务？Qoder 的代理设置保持不变，本页面会自动重连。"),
+  )
+  $("#btn-pause").addEventListener("click", () =>
+    onAction("pause", "一键恢复：把 Qoder 代理设置还原为官方配置、停止本地服务并移除 CA。确定继续？"),
+  )
   $("#btn-clear-logs").addEventListener("click", async () => {
     await api("/logs/clear", { method: "POST" })
     $("#logs").textContent = ""
@@ -258,7 +296,9 @@ async function init() {
     await pollLogs()
   } catch {
     $("#status-dot").classList.add("off")
-    $("#top-meta").textContent = "无法连接 QoderByok，请确认已运行 qoderbyok start"
+    const runState = $("#run-state")
+    runState.classList.add("off")
+    runState.textContent = "服务未运行（qoderbyok start / on）"
   }
   setInterval(() => {
     if (!document.hidden) refreshState().catch(() => {})

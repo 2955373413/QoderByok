@@ -1,11 +1,12 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import http from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, test } from "node:test"
 import { createConsole } from "../proxy/console.mjs"
 import { createLogBus } from "../proxy/logbus.mjs"
+import { enableQoderProxy, parseJsonc } from "../proxy/qoder.mjs"
 
 const tmp = mkdtempSync(join(tmpdir(), "qoderbyok-console-"))
 process.on("exit", () => rmSync(tmp, { recursive: true, force: true }))
@@ -82,6 +83,7 @@ test("GET /api/state：状态包含上游、掩码 Key、域名统计与信任�
   assert.deepEqual(state.stats.mitm, { "api.deepseek.com": 3 })
   assert.deepEqual(state.stats.tunnel, { "gateway.qoder.cn": 2 })
   assert.equal(state.consoleUrl, `http://127.0.0.1:${config.port}/`)
+  assert.equal(state.caTrusted, false)
   assert.match(state.trustCommand, /^certutil -user -addstore Root/)
   assert.ok(state.catalog.length > 0)
 })
@@ -172,4 +174,56 @@ test("POST /api/test：上游可达时返回延迟与模型数，不可达时说
   const fail = await (await fetch(`${base(port)}/__qoderbyok/api/test`, { method: "POST" })).json()
   assert.equal(fail.ok, false)
   assert.match(fail.message, /连接失败/)
+})
+
+test("POST /api/action：pause 按备份恢复 Qoder 设置并调用注入的退出函数", async () => {
+  const qoderTmp = mkdtempSync(join(tmpdir(), "qoderbyok-action-"))
+  process.on("exit", () => rmSync(qoderTmp, { recursive: true, force: true }))
+  const settingsFile = join(qoderTmp, "settings.json")
+  const original = JSON.stringify({ app: { configAdvancedProxyMode: "system", configAdvancedProxyURL: "" } }, null, 4)
+  writeFileSync(settingsFile, original)
+  const dataDir = join(qoderTmp, "data")
+  enableQoderProxy({ proxyUrl: "http://127.0.0.1:18788", files: [{ id: "qoder-cn", file: settingsFile }], dataDir })
+
+  config.dataDir = dataDir
+  let exited = false
+  const handler = createConsole({ config, version: "9.9.9", logBus, stats, exit: () => { exited = true } })
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url || "/", `http://${req.headers.host}`)
+    handler.handle(req, res, url).catch(() => res.end())
+  })
+  await new Promise((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(0, "127.0.0.1", resolve)
+  })
+  try {
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/__qoderbyok/api/action`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ type: "pause" }),
+    })
+    assert.equal(res.status, 200)
+    const body = await res.json()
+    assert.equal(body.ok, true)
+    assert.equal(body.restored[0].id, "qoder-cn")
+    assert.equal(body.restored[0].ok, true)
+    assert.equal(body.missingBackup, false)
+    assert.deepEqual(JSON.parse(readFileSync(settingsFile, "utf8")), parseJsonc(original))
+    assert.equal(existsSync(join(dataDir, "backup.json")), false)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
+  // pause 通过 setTimeout(500) 延迟退出，等待它执行
+  await new Promise((resolve) => setTimeout(resolve, 700))
+  assert.equal(exited, true)
+})
+
+test("POST /api/action：未知操作返回 400", async () => {
+  const port = await startConsole()
+  const res = await fetch(`${base(port)}/__qoderbyok/api/action`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ type: "nope" }),
+  })
+  assert.equal(res.status, 400)
 })

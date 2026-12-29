@@ -14,7 +14,12 @@
     <h1>QoderByok 控制台</h1>
     <span class="muted" id="version"></span>
   </div>
-  <div class="muted" id="top-meta">连接中…</div>
+  <div class="top-actions">
+    <span class="pill ok" id="run-state" title="服务状态">连接中…</span>
+    <span class="pill" id="ca-state" title="本地 CA 信任状态">CA：读取中…</span>
+    <button id="btn-restart" type="button">重启服务</button>
+    <button id="btn-pause" type="button" class="danger">一键恢复官方配置</button>
+  </div>
 </header>
 
 <main>

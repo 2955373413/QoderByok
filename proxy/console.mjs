@@ -1,10 +1,13 @@
-import { existsSync, readFileSync, mkdirSync, writeFileSync } from "node:fs"
+import { spawn } from "node:child_process"
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { CATALOG } from "../catalog.mjs"
+import { disableQoderProxy, isCaTrusted, untrustCa } from "./qoder.mjs"
 
 const PREFIX = "/__qoderbyok"
 const CONSOLE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "console")
+const PLUGIN_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..")
 
 const ASSETS = {
   [`${PREFIX}/app.js`]: ["app.js", "text/javascript; charset=utf-8"],
@@ -155,8 +158,16 @@ function persistConfig(config) {
   return target
 }
 
-export function createConsole({ config, version = "0.0.0", logBus, stats = { mitm: {}, tunnel: {} }, startedAt = new Date() }) {
+export function createConsole({ config, version = "0.0.0", logBus, stats = { mitm: {}, tunnel: {} }, startedAt = new Date(), exit = () => process.exit(0) }) {
   const caPath = join(config.dataDir, "ca.pem")
+  const pidFile = join(config.dataDir, "server.pid")
+  let caTrustCache = { at: 0, value: false }
+  function caTrustedCached(path) {
+    if (!existsSync(path)) return false
+    if (Date.now() - caTrustCache.at < 30_000) return caTrustCache.value
+    caTrustCache = { at: Date.now(), value: isCaTrusted(path) }
+    return caTrustCache.value
+  }
 
   function buildState() {
     const key = config.apiKey || ""
@@ -175,6 +186,8 @@ export function createConsole({ config, version = "0.0.0", logBus, stats = { mit
       dataDir: config.dataDir,
       caPath,
       caExists: existsSync(caPath),
+      // certutil 调用有开销，30 秒内复用缓存结果
+      caTrusted: caTrustedCached(caPath),
       trustCommand: trustCommand(caPath),
       relay: { host: config.host, port: config.port },
       consoleUrl: `http://${shownHost}:${config.port}/`,
@@ -273,6 +286,56 @@ export function createConsole({ config, version = "0.0.0", logBus, stats = { mit
     }
     if (api === "/api/test" && req.method === "POST") {
       sendJson(res, 200, { ok: true, ...(await testUpstream()) })
+      return
+    }
+    if (api === "/api/action" && req.method === "POST") {
+      let body
+      try {
+        body = await readJsonBody(req)
+      } catch (err) {
+        sendJson(res, 400, { ok: false, error: `请求体不是合法 JSON：${err?.message ?? err}` })
+        return
+      }
+      const type = String(body.type ?? "")
+      if (type === "restart") {
+        const runtime = config.__runtime || {}
+        const args = [process.execPath, join(PLUGIN_ROOT, "bin", "qoderbyok.mjs"), runtime.command || "start"]
+        if (runtime.configFile) args.push("--config", runtime.configFile)
+        if (runtime.mitm) args.push("--mitm")
+        try {
+          const child = spawn(args[0], args.slice(1), { detached: true, stdio: "ignore", windowsHide: true })
+          child.unref()
+          writeFileSync(pidFile, `${child.pid}\n`)
+          logBus.push(`已重启服务（新进程 ${child.pid}）`)
+          sendJson(res, 200, { ok: true, message: `服务已在新进程启动（pid ${child.pid}），本进程即将退出` })
+        } catch (err) {
+          sendJson(res, 500, { ok: false, error: `重启失败：${err?.message ?? err}` })
+        }
+        setTimeout(() => exit(), 500)
+        return
+      }
+      if (type === "pause") {
+        const result = disableQoderProxy({ dataDir: config.dataDir })
+        let caRemoved = false
+        if (existsSync(caPath)) {
+          const untrust = untrustCa(caPath)
+          caRemoved = Boolean(untrust.removed)
+          if (!untrust.ok) logBus.push(`移除 CA 失败：${untrust.message}`)
+        }
+        try {
+          rmSync(pidFile, { force: true })
+        } catch {}
+        logBus.push("已从控制台执行一键恢复：Qoder 代理设置已还原，本地服务即将停止")
+        sendJson(res, 200, {
+          ok: true,
+          missingBackup: result.missingBackup,
+          restored: result.restored.map((entry) => ({ id: entry.id, file: entry.file, ok: entry.ok, error: entry.error })),
+          caRemoved,
+        })
+        setTimeout(() => exit(), 500)
+        return
+      }
+      sendJson(res, 400, { ok: false, error: "未知的操作类型（支持 restart / pause）" })
       return
     }
     if (api === "/api/config" && req.method === "POST") {

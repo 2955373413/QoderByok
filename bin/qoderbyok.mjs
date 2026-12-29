@@ -92,6 +92,8 @@ function cmdInit(args) {
 
 // 启动中转 + 控制台 + 可选 443 拦截；on 与 start 共用
 function startServer(config, { mitmFlag = false } = {}) {
+  // 控制台的「重启」按钮靠这份运行信息重新拉起自己
+  config.__runtime = { command: "start", configFile: config.configFile, mitm: Boolean(mitmFlag || config.mitm.enabled) }
   const logBus = createLogBus()
   const log = (message) => {
     logBus.push(message)
