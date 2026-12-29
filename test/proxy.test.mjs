@@ -431,8 +431,9 @@ test("mitm（CONNECT 代理方案）：拦截名单域名被解密转发，其�
   const upstream = await startUpstream()
   const echo = http.createServer((req, res) => res.end("tunnel-ok"))
   const echoPort = await listen(echo)
+  const logs = []
   const config = makeConfig(upstream.base)
-  const relay = createRelayServer(config, { getCerts: () => certs })
+  const relay = createRelayServer(config, { getCerts: () => certs, log: (line) => logs.push(line) })
   const port = await listen(relay)
   t.after(async () => {
     await close(relay)
@@ -481,4 +482,6 @@ test("mitm（CONNECT 代理方案）：拦截名单域名被解密转发，其�
   })
   assert.match(tunneled, /tunnel-ok/)
   assert.equal(upstream.requests.length, 1, "隧道流量不应到达上游")
+  assert.ok(logs.some((line) => line.includes("mitm 拦截 api.deepseek.com")), "应记录被拦截的域名")
+  assert.ok(logs.some((line) => line.includes("tunnel 127.0.0.1")), "未拦截的域名应以 tunnel 记录，便于发现模型接口域名")
 })

@@ -11,11 +11,16 @@
     "hosts": [
       "api.deepseek.com",
       "api.moonshot.cn",
+      "api.kimi.com",
       "open.bigmodel.cn",
       "api.minimaxi.com",
       "api.minimax.chat",
       "dashscope.aliyuncs.com",
-      "coding.dashscope.aliyuncs.com"
+      "coding.dashscope.aliyuncs.com",
+      "cn-beijing.maas.qwencloudapi.com",
+      "maas.qwencloudapi.com",
+      "api.xiaomimimo.com",
+      "token-plan-cn.xiaomimimo.com"
     ]
   },
   "dataDir": "~/.qoderbyok"

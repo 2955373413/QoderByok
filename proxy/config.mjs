@@ -5,15 +5,21 @@ import { join, resolve } from "node:path"
 export const DEFAULT_UPSTREAM = "https://tokenrhythm.studio/v1"
 export const DEFAULT_MODEL = "deepseek-v4.1-flash-1214"
 
-// Qoder CN 预置服务商的接口域名（默认拦截名单，可按实际抓到的域名增删）
+// Qoder CN IDE 预置服务商（bailian / qwencloud-cn / zhipu / kimi / minimax / deepseek / xiaomi-china）的接口域名
+// 实际 Base URL 由 Qoder 服务端下发，没列到的域名会在代理日志里以 tunnel 开头显示，按日志补进来即可
 export const DEFAULT_MITM_HOSTS = [
   "api.deepseek.com",
   "api.moonshot.cn",
+  "api.kimi.com",
   "open.bigmodel.cn",
   "api.minimaxi.com",
   "api.minimax.chat",
   "dashscope.aliyuncs.com",
   "coding.dashscope.aliyuncs.com",
+  "cn-beijing.maas.qwencloudapi.com",
+  "maas.qwencloudapi.com",
+  "api.xiaomimimo.com",
+  "token-plan-cn.xiaomimimo.com",
 ]
 
 export function defaultConfig() {

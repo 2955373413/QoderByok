@@ -30,8 +30,10 @@ const HELP = `QoderByok — 让 Qoder CN / Qoder 国际版通过本地代理使�
 Qoder 国际版（个人版）：设置 → 模型 → + 添加 → 自定义服务商 → Custom → OpenAI Compatible，
   Base URL 填 http://127.0.0.1:8787/v1，API Key 任意，Model ID 填 TokenRhythm 模型名。
 
-Qoder CN（预置服务商不可改 Base URL）：把 HTTP 代理设为 http://127.0.0.1:8787（CONNECT 拦截），
-  或 qoderbyok start --mitm 后把 qoderbyok hosts 的输出加入 hosts 文件；两种方式都要先信任 CA（qoderbyok ca）。
+Qoder CN IDE（1.46.x 预置服务商不可改 Base URL）：先 qoderbyok ca 信任本地 CA，再把 Qoder CN IDE
+  设置 → 高级设置 → 代理设置模式 选「手动」、代理服务器地址填 http://127.0.0.1:8787；
+  或 qoderbyok start --mitm 后把 qoderbyok hosts 的输出加入 hosts 文件。
+  代理日志里以 tunnel 开头的行是未拦截的域名，如确认是模型接口域名，加入 mitm.hosts 后重启。
 `
 
 function log(message) {
@@ -97,8 +99,10 @@ function cmdStart(args) {
     console.log("  API Key：任意占位值（如 sk-qoderbyok），代理会替换成配置里的 TokenRhythm Key")
     console.log(`  Model ID：TokenRhythm 模型名（如 ${config.defaultModel || "deepseek-v4.1-flash-1214"}），其他名字按映射规则转换`)
     console.log("")
-    console.log("Qoder CN：把系统或 Qoder 的 HTTP 代理设为 http://127.0.0.1:" + config.port + "（CONNECT 拦截），")
-    console.log("  或运行 qoderbyok start --mitm 并把 qoderbyok hosts 的输出加入 hosts 文件；两种方式都要先信任 CA（qoderbyok ca）")
+    console.log("Qoder CN IDE：设置 → 高级设置 → 代理设置模式 选「手动」，代理服务器地址填 http://127.0.0.1:" + config.port)
+    console.log("  本地 Go 后端的模型请求会走这个代理：mitm.hosts 里的域名解密后改写到 TokenRhythm，其他域名透明透传")
+    console.log("  首次使用先运行 qoderbyok ca 信任本地 CA；日志里 tunnel 开头的域名如确认是模型接口，加入 mitm.hosts 后重启")
+    console.log("  备选（hosts 方案）：qoderbyok start --mitm，并把 qoderbyok hosts 的输出加入 hosts 文件")
   })
 
   if (args.flags.has("--mitm") || config.mitm.enabled) {

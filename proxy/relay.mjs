@@ -144,6 +144,7 @@ export function createHttpsMitmServer(config, certs, { log = () => {} } = {}) {
 // 拦截名单里的域名做 TLS 解密转发，其余域名原样隧道透传，不影响 Qoder 的其他网络请求
 export function createRelayServer(config, { log = () => {}, getCerts } = {}) {
   const mitmHttp = http.createServer(createMitmHandler(config, log))
+  const tunneled = new Set()
   const server = http.createServer((req, res) => {
     handleProxyRequest(req, res, config, log, { via: "relay" }).catch((err) => {
       log(`relay 处理失败：${err?.message ?? err}`)
@@ -159,6 +160,10 @@ export function createRelayServer(config, { log = () => {}, getCerts } = {}) {
     }
     const { host, port } = target
     if (!config.mitm.hosts.includes(host)) {
+      if (!tunneled.has(host)) {
+        tunneled.add(host)
+        log(`tunnel ${host}:${port}（不在 mitm.hosts 中，原样透传；若这是模型接口域名，把它加入 mitm.hosts 并重启即可拦截）`)
+      }
       const upstream = net.connect(port, host, () => {
         clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n")
         if (head?.length) upstream.write(head)

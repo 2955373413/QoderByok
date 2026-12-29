@@ -14,7 +14,7 @@ Qoder CN 的自定义模型只能选固定服务商、不能改 Base URL；Qoder
 | 模式 | 适用 | 做法 |
 | --- | --- | --- |
 | **中转（relay）** | Qoder 国际版、Qoder CLI、任意 OpenAI 兼容客户端 | 把 Base URL 指向 `http://127.0.0.1:8787/v1`，API Key 随便填占位值，代理替换成真正的 TokenRhythm Key 并改写模型名 |
-| **MITM 拦截** | Qoder CN（预置服务商不能改 Base URL） | 代理伪装成 Qoder CN 预置服务商的接口域名，解密请求后改写到 TokenRhythm。支持 HTTP 代理（CONNECT）或 hosts + 443 两种接法 |
+| **MITM 拦截** | Qoder CN IDE（预置服务商不能改 Base URL） | 代理伪装成 Qoder CN IDE 预置服务商的接口域名，解密请求后改写到 TokenRhythm。支持 Qoder CN IDE 的网络代理设置（CONNECT）或 hosts + 443 两种接法 |
 
 两种模式共用同一套规则：**替换鉴权头**、**改写请求体里的 `model`**、**SSE 流式原样透传**、状态码与错误正文原样返回；支持 `/chat/completions`（OpenAI）、`/messages`（Anthropic）、`/responses`、`/models`。
 
@@ -39,28 +39,35 @@ Qoder 国际版 0.1.8+ 个人版支持自定义 OpenAI 兼容服务商，直接�
    - **Model ID**：TokenRhythm 模型名，例如 `deepseek-v4.1-flash-1214`；填别的名字会按 `models` 映射表或 `defaultModel` 转换
 4. 点 **Validate and Add Model**，校验请求会经代理转发到 TokenRhythm。
 
-### Qoder CN（预置服务商）
+### Qoder CN IDE（1.46.x）
 
-Qoder CN 只能选预置服务商（阿里云百炼、智谱、Kimi、MiniMax、DeepSeek 等）并填 API Key，Base URL 不可改，所以要让请求绕到本地代理。两种接法任选其一：
+Qoder CN IDE 的「添加模型」只支持 7 个预置服务商（阿里云百炼、QwenCloud、智谱、Kimi、MiniMax、DeepSeek、小米 MiMo），只能填 API Key，Base URL 由服务端下发、不可修改；Qoder 内置模型（Auto / Fast 等）走 Qoder 自己的后端，代理拦不到。**只有添加预置服务商模型（BYOK）后，本地 Go 后端（`QoderCN.exe`）发往供应商的请求才能被代理拦截改写。**
 
-#### 方式 A：HTTP 代理（推荐，不动 hosts）
+Qoder CN IDE 自带网络代理设置（高级设置 → 代理设置模式 / 代理服务器地址），该设置会传给本地 Go 后端，模型请求也会走这个代理，所以用 **HTTP 代理（CONNECT 拦截）** 最省事，不用改 hosts。
+
+#### 方式 A：Qoder CN IDE 网络代理（推荐）
 
 1. 信任本地 CA（首次需要，见下方「信任 CA」）
 2. `npx qoderbyok start`（中转端口 8787 同时充当 HTTP 代理）
-3. 在 Qoder 或系统里设置 HTTP 代理：`http://127.0.0.1:8787`
-   - 代理只对 `mitm.hosts` 里的域名做 TLS 解密转发，其他域名透明隧道透传，不影响 Qoder 登录和其他请求
-4. Qoder CN：**设置 → 模型 → + 添加**，选任意预置服务商（如 DeepSeek），API Key 随便填一个占位值（如 `sk-qoderbyok`）
+3. 打开 Qoder CN IDE：**设置 → 高级设置 → 代理设置模式** 选「手动」，**代理服务器地址** 填 `http://127.0.0.1:8787`（重启 IDE 或重新连接后生效）
+4. Qoder CN IDE：**设置 → 模型 → + 添加**，选任意预置服务商（如 智谱、Kimi、DeepSeek、MiniMax），模型选任意一个，API Key 填任意占位值（如 `sk-qoderbyok`）
+5. 在对话里选刚添加的模型发一条消息，看代理日志：
+   - `mitm 拦截 <域名>`：域名在 `mitm.hosts` 里，请求已被改写到 TokenRhythm
+   - `tunnel <域名>`：域名不在拦截名单里，被原样透传了；把它加进 `qoderbyok.config.json` 的 `mitm.hosts`，重启 `qoderbyok start` 再试
+6. 代理只对 `mitm.hosts` 里的域名做 TLS 解密转发，其他域名（Qoder 登录、模型列表、插件市场、更新等）透明隧道透传，不受影响
 
-#### 方式 B：hosts + 443 拦截
+> 预置服务商的实际 Base URL 由 Qoder 服务端下发，默认拦截名单已覆盖 7 家服务商的常见官方域名（见 `qoderbyok.config.example.json`），没覆盖到的按第 5 步的日志补上即可。
+
+#### 方式 B：hosts + 443 拦截（备选）
 
 1. 运行 `npx qoderbyok hosts`，把输出的行加入系统 hosts 文件（Windows：`C:\Windows\System32\drivers\etc\hosts`）
 2. 信任本地 CA
 3. `npx qoderbyok start --mitm`（同时监听 `127.0.0.1:443`）
-4. Qoder CN 里选对应预置服务商，API Key 填占位值
+4. Qoder CN IDE 里添加预置服务商模型，API Key 填占位值
 
 > 注意：hosts 会影响整台机器上访问这些域名的其他程序；不想影响其他程序时用方式 A，或选一个你平时不用的预置服务商。不用时删掉 hosts 里的行即可恢复。
 >
-> 默认拦截域名见 `qoderbyok.config.example.json` 的 `mitm.hosts`。如果 Qoder CN 实际请求的域名不在列表里，把它加进 `mitm.hosts` 后重新运行 `npx qoderbyok ca`（会自动重签服务器证书）。
+> 默认拦截域名见 `qoderbyok.config.example.json` 的 `mitm.hosts`。如果 Qoder CN IDE 实际请求的域名不在列表里，把它加进 `mitm.hosts` 后重新运行 `npx qoderbyok ca`（会自动重签服务器证书）。
 
 #### 信任 CA
 
