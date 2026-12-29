@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>QoderByok 控制台</title>
+<link rel="stylesheet" href="/__qoderbyok/style.css">
+<script src="/__qoderbyok/app.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <span class="dot" id="status-dot" title="服务状态"></span>
+    <h1>QoderByok 控制台</h1>
+    <span class="muted" id="version"></span>
+  </div>
+  <div class="muted" id="top-meta">连接中…</div>
+</header>
+
+<main>
+  <section class="cards">
+    <div class="card">
+      <div class="card-label">上游地址</div>
+      <div class="card-value mono" id="c-upstream">-</div>
+      <div class="row">
+        <button id="btn-test" type="button">测试上游</button>
+        <span class="muted small" id="test-result"></span>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-label">TokenRhythm API Key</div>
+      <div class="card-value mono" id="c-key">-</div>
+      <div class="muted small" id="c-key-state"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">默认模型（未匹配时使用）</div>
+      <div class="card-value mono" id="c-model">-</div>
+      <div class="muted small" id="c-mapping-count"></div>
+    </div>
+    <div class="card">
+      <div class="card-label">监听 / 运行信息</div>
+      <div class="card-value mono" id="c-listen">-</div>
+      <div class="muted small" id="c-config-file"></div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>域名拦截</h2>
+      <span class="muted small">CONNECT 代理只解密 <code>mitm.hosts</code> 里的域名；其他域名透明透传。点“加入拦截”立即生效（<code>--mitm</code> 的 443 服务需重启）。</span>
+    </div>
+    <div class="hosts-grid">
+      <div>
+        <h3>已拦截（mitm.hosts）<span class="muted small" id="mitm-total"></span></h3>
+        <div id="mitm-list" class="host-list"></div>
+      </div>
+      <div>
+        <h3>已透传（tunnel 统计）<span class="muted small" id="tunnel-total"></span></h3>
+        <div id="tunnel-list" class="host-list"></div>
+        <p class="muted small">看到模型接口域名（如某厂商 API）出现在这里，点“加入拦截”，再到 Qoder CN IDE 里重新发一条消息即可。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>最近日志</h2>
+      <div class="row">
+        <label class="muted small"><input type="checkbox" id="log-follow" checked> 自动滚动</label>
+        <button id="btn-clear-logs" type="button">清空</button>
+      </div>
+    </div>
+    <div id="logs" class="logs" aria-live="polite"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>配置</h2>
+      <span class="muted small" id="form-hint"></span>
+    </div>
+    <form id="config-form" autocomplete="off">
+      <div class="field">
+        <label for="upstream-input">上游地址（OpenAI 兼容 Base URL）</label>
+        <input id="upstream-input" type="text" placeholder="https://tokenrhythm.studio/v1" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="apikey-input">TokenRhythm API Key</label>
+        <input id="apikey-input" type="password" placeholder="留空表示不修改" spellcheck="false">
+      </div>
+      <div class="field">
+        <label for="default-model-input">默认模型（Qoder 请求的模型名未匹配到映射时使用）</label>
+        <input id="default-model-input" type="text" list="catalog-list" placeholder="deepseek-v4.1-flash-1214" spellcheck="false">
+      </div>
+      <div class="field">
+        <label>模型映射（请求名 → TokenRhythm 模型 ID）</label>
+        <div id="alias-rows" class="alias-rows"></div>
+        <button id="btn-add-alias" type="button" class="secondary">添加映射</button>
+      </div>
+      <div class="field">
+        <label for="hosts-input">拦截域名 mitm.hosts（每行一个域名）</label>
+        <textarea id="hosts-input" rows="8" spellcheck="false"></textarea>
+      </div>
+      <div class="row">
+        <button id="btn-save" type="submit" class="primary">保存配置</button>
+        <span id="save-result" class="muted small"></span>
+      </div>
+    </form>
+    <datalist id="catalog-list"></datalist>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head">
+      <h2>接入指引</h2>
+    </div>
+    <div class="guide">
+      <h3>Qoder CN IDE</h3>
+      <ol>
+        <li>首次使用先信任本地 CA：<code id="trust-cmd" class="code-line"></code> <button type="button" class="secondary copy-btn" data-copy-target="trust-cmd">复制</button></li>
+        <li>Qoder CN IDE：<strong>设置 → 高级设置 → 代理设置模式</strong> 选「手动」，<strong>代理服务器地址</strong> 填 <code id="proxy-url" class="code-line"></code></li>
+        <li><strong>设置 → 模型 → + 添加</strong>：选任意预置服务商和模型，API Key 填任意占位值（如 <code>sk-qoderbyok</code>）</li>
+        <li>用该模型发一条消息，回到上面的「域名拦截」看是否出现 <code>tunnel</code> 域名，有就点“加入拦截”</li>
+      </ol>
+      <h3>hosts 备选（不需要在 Qoder 里设代理时）</h3>
+      <div class="row">
+        <pre id="hosts-lines" class="code-block"></pre>
+        <button type="button" class="secondary copy-btn" data-copy-target="hosts-lines">复制</button>
+      </div>
+      <h3>Qoder 国际版（个人版）</h3>
+      <p>设置 → 模型 → + 添加 → 自定义服务商 → Custom → OpenAI Compatible：Base URL 填 <code id="relay-url" class="code-line"></code>，API Key 任意占位，Model ID 填 TokenRhythm 模型名。</p>
+    </div>
+  </section>
+</main>
+</body>
+</html>

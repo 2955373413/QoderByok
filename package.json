@@ -1,7 +1,7 @@
 {
   "name": "opencode-tokenrhythm-auth",
   "version": "0.1.0",
-  "description": "TokenRhythm (基元律动) provider plugin for Magpie/OpenCode, plus QoderByok: a local BYOK proxy for Qoder CN and Qoder International.",
+  "description": "TokenRhythm (基元律动) provider plugin for Magpie/OpenCode, plus QoderByok: a local BYOK proxy with web console and one-click scripts for Qoder CN / Qoder International.",
   "type": "module",
   "main": "./index.mjs",
   "bin": {
@@ -11,6 +11,8 @@
     "index.mjs",
     "catalog.mjs",
     "bin",
+    "console",
+    "page",
     "proxy",
     "qoderbyok.config.example.json",
     "README.md",
@@ -18,8 +20,7 @@
   ],
   "scripts": {
     "sync": "node scripts/sync-catalog.mjs",
-    "test": "node --test",
-    "proxy": "node bin/qoderbyok.mjs"
+    "test": "node --test"
   },
   "keywords": [
     "opencode",
@@ -32,6 +33,7 @@
     "qoderbyok",
     "byok",
     "proxy",
+    "console",
     "provider"
   ],
   "license": "MIT",
@@ -55,6 +57,13 @@
       "zh": "接入基元律动（TokenRhythm）按量计费聚合 API：一把 API Key 调用 DeepSeek、GLM、Kimi、Qwen、MiniMax 等模型，按账号显示可用模型与余额。",
       "en": "TokenRhythm (基元律动) pay-as-you-go API: one API key for DeepSeek, GLM, Kimi, Qwen, MiniMax and more, with per-account model list and balance."
     },
-    "icon": "https://tokenrhythm.studio/figma/current/brand-logo.svg"
+    "icon": "https://tokenrhythm.studio/figma/current/brand-logo.svg",
+    "page": {
+      "title": "QoderByok 控制台",
+      "file": "page/index.html",
+      "icon": "page/icon.svg",
+      "titles": { "zh": "QoderByok 控制台" }
+    },
+    "permissions": ["usage:summary", "providers:list"]
   }
 }

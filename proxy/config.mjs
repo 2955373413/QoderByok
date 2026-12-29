@@ -36,6 +36,7 @@ export function defaultConfig() {
       hosts: [...DEFAULT_MITM_HOSTS],
     },
     dataDir: "~/.qoderbyok",
+    console: true,
   }
 }
 
@@ -85,6 +86,7 @@ export function loadConfig({ cwd = process.cwd(), home = homedir(), file, env = 
   merged.mitm.hosts = Array.isArray(merged.mitm.hosts)
     ? merged.mitm.hosts.map((h) => String(h).trim().toLowerCase()).filter(Boolean)
     : [...DEFAULT_MITM_HOSTS]
+  merged.console = merged.console !== false
   merged.configFile = path
   return merged
 }

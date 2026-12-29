@@ -142,14 +142,24 @@ export function createHttpsMitmServer(config, certs, { log = () => {} } = {}) {
 
 // 本地中转服务：既是 OpenAI 兼容接口（relay），也是 HTTP 代理（CONNECT）：
 // 拦截名单里的域名做 TLS 解密转发，其余域名原样隧道透传，不影响 Qoder 的其他网络请求
-export function createRelayServer(config, { log = () => {}, getCerts } = {}) {
+// console 是 createConsole 返回的 { matches, handle }，用来在同一个端口提供本地控制台
+export function createRelayServer(config, { log = () => {}, getCerts, onHost, console: consoleHandler } = {}) {
   const mitmHttp = http.createServer(createMitmHandler(config, log))
   const tunneled = new Set()
   const server = http.createServer((req, res) => {
-    handleProxyRequest(req, res, config, log, { via: "relay" }).catch((err) => {
+    const fail = (err) => {
       log(`relay 处理失败：${err?.message ?? err}`)
       sendJson(res, 500, { error: { message: `QoderByok: ${err?.message ?? err}`, type: "api_error" } })
-    })
+    }
+    let url = null
+    try {
+      url = new URL(req.url || "/", "http://qoderbyok.local")
+    } catch {}
+    if (consoleHandler && url && consoleHandler.matches(url)) {
+      consoleHandler.handle(req, res, url).catch(fail)
+      return
+    }
+    handleProxyRequest(req, res, config, log, { via: "relay" }).catch(fail)
   })
 
   server.on("connect", (req, clientSocket, head) => {
@@ -160,6 +170,7 @@ export function createRelayServer(config, { log = () => {}, getCerts } = {}) {
     }
     const { host, port } = target
     if (!config.mitm.hosts.includes(host)) {
+      onHost?.("tunnel", host)
       if (!tunneled.has(host)) {
         tunneled.add(host)
         log(`tunnel ${host}:${port}（不在 mitm.hosts 中，原样透传；若这是模型接口域名，把它加入 mitm.hosts 并重启即可拦截）`)
@@ -190,6 +201,7 @@ export function createRelayServer(config, { log = () => {}, getCerts } = {}) {
       clientSocket.end("HTTP/1.1 500 Internal Server Error\r\n\r\n")
       return
     }
+    onHost?.("mitm", host)
     log(`mitm 拦截 ${host}:${port}（HTTPS 已解密，转发到 ${config.upstream}）`)
     clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n")
     const tlsSocket = new tls.TLSSocket(clientSocket, {

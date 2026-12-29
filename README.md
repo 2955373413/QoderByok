@@ -24,8 +24,40 @@ Qoder CN 的自定义模型只能选固定服务商、不能改 Base URL；Qoder
 npm install                      # 只需要 node-forge
 npx qoderbyok init               # 生成 qoderbyok.config.json
 # 编辑 qoderbyok.config.json，填写 apiKey（或用环境变量 TOKENRHYTHM_API_KEY）
-npx qoderbyok start              # 启动中转，默认 http://127.0.0.1:8787
+npx qoderbyok start              # 只启动本地中转与控制台，不改 Qoder 设置
 ```
+
+### 一键脚本（推荐）
+
+仓库根目录自带四个入口脚本，效果相同，双击或运行即可：
+
+| 脚本 | 作用 |
+| --- | --- |
+| `on.cmd` / `on.sh` | **一键启用**：生成并信任本地 CA → 把 Qoder 的代理设置切到本地代理（先备份原值）→ 启动服务与 Web 控制台 |
+| `pause.cmd` / `pause.sh` | **一键暂停**：停掉服务进程 → 把 Qoder 代理设置恢复为原来的官方配置 → 移除本地 CA |
+
+```bash
+# Windows（也可直接双击）
+on.cmd          # 或 pause.cmd
+# macOS / Linux
+./on.sh         # 或 ./pause.sh
+```
+
+- `on` 会找到本机的 Qoder CN IDE 与 Qoder 国际版设置文件（`…\AppData\Roaming\QoderCN\User\settings.json` 等），把 `app.configAdvancedProxyMode` 改为 `manual`、`app.configAdvancedProxyURL` 填成本地代理地址，原值备份到 `<dataDir>/backup.json`，`qoderbyok status` 可查看，`pause` 一键还原。
+- 重复运行 `on` 不会覆盖最早的原始值；`--no-qoder` 可跳过改 Qoder 设置，`--no-ca` 可跳过信任 CA。
+- Qoder 需要重启或重新连接后生效；暂停后 Qoder 完全回到官方配置。
+
+### Web 控制台
+
+`start` / `on` 启动后打开 <http://127.0.0.1:8787/>（只允许本机访问）：
+
+- 状态卡片：上游地址、掩码后的 API Key、默认模型、监听地址；「测试上游」按钮直接验证连通性
+- 域名拦截：已拦截（mitm.hosts）与已透传（tunnel 统计）两个列表，透传列表里点「加入拦截」立即生效
+- 实时日志：终端日志同步显示，可清空
+- 配置表单：在线修改 apiKey、上游地址、默认模型、模型映射、mitm.hosts，保存即写回配置文件
+- 接入指引：CA 信任命令、代理地址、hosts 行，一键复制
+
+控制台在同一个端口上提供（路径 `/`、`/__qoderbyok/*`），关掉 `console`（`"console": false`）即可停用。
 
 ### Qoder 国际版（个人版）
 
@@ -197,6 +229,10 @@ node scripts/sync-catalog.mjs
 
 同步后重新加载插件（应用里把插件关掉再打开；终端命令每次都按当前内容加载）。
 
+### 控制台页面（Magpie 窗口）
+
+插件在 Magpie 侧边栏的「插件」分组里提供 **QoderByok 控制台** 页面：显示 TokenRhythm 供应商是否已登录、今日调用/Token/费用，并可跳转到本地 Web 控制台（`qoderbyok start` 的 http://127.0.0.1:8787/）查看域名拦截、实时日志并修改配置。Magpie 的插件页面沙盒不能直接访问网络，所以跳转由页面完成。
+
 ### 登录信息保存在哪里
 
 由 Magpie 保存在它配置目录的 `plugin-auth.json`（`~/.config/magpie/plugin-auth.json`），插件本身不另存密钥。多个 API Key 可以登录多次，账号名显示为 `API key …` 加 Key 末四位。
@@ -209,14 +245,20 @@ node scripts/sync-catalog.mjs
 | --- | --- |
 | `index.mjs` | Magpie/OpenCode 插件入口：`config`、`auth`（`authorize` / `loader` / `usage` / `action`）、`provider.models` |
 | `catalog.mjs` | 自动生成的 TokenRhythm 对话模型目录（插件和代理共用） |
-| `bin/qoderbyok.mjs` | QoderByok 命令行入口 |
+| `bin/qoderbyok.mjs` | QoderByok 命令行入口（`init` / `on` / `pause` / `status` / `start` / `ca` / `hosts` / `models`） |
+| `on.cmd`、`on.sh`、`pause.cmd`、`pause.sh` | 一键启用 / 一键暂停入口脚本 |
+| `console/` | Web 控制台页面（状态、域名拦截、实时日志、配置表单、上游测试） |
+| `page/` | Magpie 窗口里的「QoderByok 控制台」页面（跳转到本地控制台，展示 TokenRhythm 供应商与今日用量） |
 | `proxy/config.mjs` | 配置加载（文件 + 环境变量） |
 | `proxy/rewrite.mjs` | 模型解析、请求/响应头改写 |
-| `proxy/relay.mjs` | 转发核心：HTTP 中转 + CONNECT 代理 + HTTPS MITM |
+| `proxy/relay.mjs` | 转发核心：HTTP 中转 + CONNECT 代理 + HTTPS MITM（与控制台同端口） |
+| `proxy/console.mjs` | 控制台后端：状态 / 日志 / 配置保存 / 上游测试 API |
+| `proxy/logbus.mjs` | 内存日志环形缓冲 |
 | `proxy/certs.mjs` | 本地 CA 与服务器证书生成（node-forge） |
+| `proxy/qoder.mjs` | Qoder settings.json 的代理备份/恢复、CA 信任检查 |
 | `qoderbyok.config.example.json` | 代理配置示例 |
 | `scripts/sync-catalog.mjs` | 从官网模型页重新生成 `catalog.mjs` |
-| `test/plugin.test.mjs`、`test/proxy.test.mjs` | 单元测试与代理集成测试 |
+| `test/plugin.test.mjs`、`test/proxy.test.mjs`、`test/console.test.mjs`、`test/qoder.test.mjs` | 单元测试与集成测试 |
 
 ## 开发与测试
 
