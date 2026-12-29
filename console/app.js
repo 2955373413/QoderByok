@@ -1,7 +1,7 @@
 const API = "/__qoderbyok/api"
 const $ = (selector) => document.querySelector(selector)
 
-// Qoder 自己的服务域名：拦截它们会破坏登录与添加模型，加入前需二次确认
+// Qoder 自己的服务域名与遥测域名：拦截会破坏登录和添加模型，一律不允许加入拦截
 const KNOWN_QODER_DOMAINS = [
   "gateway.qoder.com.cn",
   "lingma-api.tongyi.aliyun.com",
@@ -9,6 +9,19 @@ const KNOWN_QODER_DOMAINS = [
   "qoder.com.cn",
   "marketplace.lingma.aliyun.com",
 ]
+
+function isBlocklisted(host) {
+  return (
+    KNOWN_QODER_DOMAINS.includes(host) ||
+    host.endsWith(".qoder.com.cn") ||
+    host.endsWith(".qoder.cn") ||
+    host.endsWith(".lingma.aliyun.com") ||
+    host.endsWith(".tongyi.aliyun.com") ||
+    (host.includes(".oss-") && host.endsWith(".aliyuncs.com")) ||
+    host.endsWith(".exp-tas.com") ||
+    host.endsWith(".data.microsoft.com")
+  )
+}
 
 const ui = { state: null, lastSeq: 0, formFilled: false }
 
@@ -97,11 +110,14 @@ function renderHosts(s) {
     .filter((host) => !s.mitm.hosts.includes(host))
     .sort((a, b) => tunnelStats[b] - tunnelStats[a])
   for (const host of tunnelHosts) {
+    const blocked = isBlocklisted(host)
     tunnelList.append(
       el("div", { class: "host-row" }, [
         el("span", { class: "host-name mono", text: host, title: host }),
         el("span", { class: "badge", text: `透传 ${tunnelStats[host]}` }),
-        el("button", { type: "button", class: "primary", text: "加入拦截", onclick: () => saveHosts([...s.mitm.hosts, host]) }),
+        blocked
+          ? el("button", { type: "button", class: "secondary", disabled: true, text: "不应拦截", title: "这是 Qoder 自己的服务或遥测域名，拦截会导致 Qoder 异常" })
+          : el("button", { type: "button", class: "primary", text: "加入拦截", onclick: () => saveHosts([...s.mitm.hosts, host]) }),
       ]),
     )
   }
@@ -157,8 +173,10 @@ async function refreshState() {
 
 async function saveHosts(hosts) {
   const added = hosts.filter((host) => !ui.state.mitm.hosts.includes(host))
-  const qoderOwned = added.filter((host) => KNOWN_QODER_DOMAINS.includes(host))
-  if (qoderOwned.length > 0 && !confirm(`${qoderOwned.join(", ")} 是 Qoder 自己的服务域名，拦截会导致 Qoder 登录和添加模型失败。确定要加入拦截吗？`)) return
+  const blocked = added.filter(isBlocklisted)
+  const rest = added.filter((host) => !isBlocklisted(host))
+  if (blocked.length > 0) setSaveResult(`已忽略：${blocked.join(", ")} 是 Qoder 自己的服务或遥测域名，不能拦截`)
+  if (rest.length === 0 && blocked.length > 0) return
   const result = await api("/config", {
     method: "POST",
     headers: { "content-type": "application/json" },
