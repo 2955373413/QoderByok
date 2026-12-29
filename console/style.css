@@ -395,6 +395,14 @@ code {
   max-height: 180px;
 }
 
+.warn-note {
+  border: 1px solid #f59e0b;
+  border-radius: 6px;
+  padding: 6px 8px;
+  background: color-mix(in srgb, #f59e0b 12%, transparent);
+  color: var(--warn);
+}
+
 button:disabled {
   opacity: 0.5;
   cursor: default;

@@ -1,6 +1,15 @@
 const API = "/__qoderbyok/api"
 const $ = (selector) => document.querySelector(selector)
 
+// Qoder 自己的服务域名：拦截它们会破坏登录与添加模型，加入前需二次确认
+const KNOWN_QODER_DOMAINS = [
+  "gateway.qoder.com.cn",
+  "lingma-api.tongyi.aliyun.com",
+  "openapi.qoder.com.cn",
+  "qoder.com.cn",
+  "marketplace.lingma.aliyun.com",
+]
+
 const ui = { state: null, lastSeq: 0, formFilled: false }
 
 function el(tag, props = {}, children = []) {
@@ -147,6 +156,9 @@ async function refreshState() {
 }
 
 async function saveHosts(hosts) {
+  const added = hosts.filter((host) => !ui.state.mitm.hosts.includes(host))
+  const qoderOwned = added.filter((host) => KNOWN_QODER_DOMAINS.includes(host))
+  if (qoderOwned.length > 0 && !confirm(`${qoderOwned.join(", ")} 是 Qoder 自己的服务域名，拦截会导致 Qoder 登录和添加模型失败。确定要加入拦截吗？`)) return
   const result = await api("/config", {
     method: "POST",
     headers: { "content-type": "application/json" },
